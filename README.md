@@ -1,6 +1,6 @@
 # git-as-memory
 
-`git-as-memory` is a small TypeScript proof of concept for storing agent memory directly in a Git object database.
+`git-as-memory` is a small TypeScript library for storing agent memory directly in a Git object database.
 
 It follows the same core idea as checkpoint systems that write agent state into Git refs:
 
@@ -31,7 +31,19 @@ TypeScript is the best default for this project because it fits the Minion Mind/
 
 `isomorphic-git` is useful reference material for Git internals: object storage, refs, index handling, packfiles, and API layering. For this PoC, the system Git binary keeps the implementation small while preserving real Git semantics.
 
-## Install
+## Install as a Skill
+
+```bash
+npx skills add https://github.com/femto/skills --skill git-as-memory
+```
+
+Or via OpenClaw:
+
+```bash
+openclaw skills install git-as-memory
+```
+
+## Install from Source
 
 ```bash
 npm install
