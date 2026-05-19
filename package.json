@@ -1,0 +1,29 @@
+{
+  "name": "git-as-memory",
+  "version": "0.1.1",
+  "description": "Git-native append-only memory store for agents.",
+  "type": "module",
+  "bin": {
+    "git-as-memory": "dist/cli.js",
+    "gam": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json && chmod +x dist/cli.js",
+    "smoke": "npm run build && node ./dist/cli.js --help"
+  },
+  "keywords": [
+    "git",
+    "memory",
+    "agent",
+    "checkpoint"
+  ],
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "typescript": "^5.7.2"
+  }
+}

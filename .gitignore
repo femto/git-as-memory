@@ -1,0 +1,10 @@
+node_modules/
+dist/
+build/
+py-dist/
+.venv-publish/
+*.egg-info/
+__pycache__/
+.env
+.DS_Store
+*.log

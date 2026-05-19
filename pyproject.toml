@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "git-as-memory"
+version = "0.1.1"
+description = "Git-native append-only memory store for agents."
+readme = "README.md"
+requires-python = ">=3.9"
+license = "MIT"
+authors = [
+  { name = "Femto" }
+]
+keywords = ["git", "memory", "agent", "checkpoint"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Topic :: Software Development :: Version Control :: Git",
+  "Topic :: Utilities"
+]
+dependencies = []
+
+[project.scripts]
+git-as-memory = "git_as_memory.cli:main"
+gam = "git_as_memory.cli:main"
+
+[project.urls]
+Homepage = "https://www.npmjs.com/package/git-as-memory"
+
+[tool.setuptools.packages.find]
+include = ["git_as_memory*"]
