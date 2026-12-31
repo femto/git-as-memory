@@ -31,6 +31,32 @@ TypeScript is the best default for this project because it fits the Minion Mind/
 
 `isomorphic-git` is useful reference material for Git internals: object storage, refs, index handling, packfiles, and API layering. For this PoC, the system Git binary keeps the implementation small while preserving real Git semantics.
 
+## Install the CLI
+
+One-line install that puts `gam` and `git-as-memory` on your `PATH`:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/femto/git-as-memory/main/install.sh | bash
+```
+
+The script uses the first installer it finds: `uv tool`, then `pipx`, then a private Python venv (linked into `~/.local/bin`), then `npm -g`. If the install directory is not on `PATH`, it appends one `export PATH=...` line to your shell rc file (`.zshrc`, `.bashrc`/`.bash_profile`, fish `config.fish`, or `.profile`). Re-run it to upgrade.
+
+| Variable | Effect |
+| --- | --- |
+| `GAM_INSTALLER=uv\|pipx\|venv\|npm` | Force one installer |
+| `GAM_NO_MODIFY_PATH=1` | Print the PATH line instead of editing your rc file |
+| `GAM_BIN_DIR`, `GAM_HOME` | Link and venv locations for the `venv` installer |
+
+Or install with a package manager directly:
+
+```bash
+npm install -g git-as-memory     # Node
+uv tool install git-as-memory    # Python, isolated
+pipx install git-as-memory       # Python, isolated
+```
+
+Requires `git` on `PATH`. The Python package needs Python 3.9+.
+
 ## Install as a Skill
 
 ```bash
