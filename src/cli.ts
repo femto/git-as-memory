@@ -187,14 +187,17 @@ async function main(): Promise<void> {
 
   if (command === "show" || command === "read") {
     const idArg = parsed.positionals[0];
-    const [typeFromKey, id] = idArg?.includes("/") ? idArg.split("/", 2) : [undefined, idArg];
+    // Split `type/id` at the first slash only, and only when --type was not given (matches the Python CLI).
+    const explicitType = flagString(parsed.flags, "type");
+    const slash = !explicitType && idArg ? idArg.indexOf("/") : -1;
+    const [typeFromKey, id] = slash >= 0 ? [idArg.slice(0, slash), idArg.slice(slash + 1)] : [undefined, idArg];
     if (!id) throw new Error("Missing memory id.");
     const memory = findMemory(repo, id, {
       ref,
       includeDeleted: flagBool(parsed.flags, "all"),
       type: flagString(parsed.flags, "type", typeFromKey),
     });
-    if (!memory) throw new Error(`Memory not found: ${id}`);
+    if (!memory) throw new Error(`Memory not found: ${idArg}`);
     if (json) {
       printJson(memory);
     } else {

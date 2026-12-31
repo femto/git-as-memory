@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -152,7 +152,8 @@ function safeSegment(value: string): string {
     .replace(/-+/g, "-")
     .replace(/^[-.]+|[-.]+$/g, "");
   if (!safe || safe === "." || safe === "..") {
-    return randomUUID();
+    // Deterministic, so writing the same unrepresentable id twice updates one memory.
+    return `id-${createHash("sha256").update(value, "utf8").digest("hex").slice(0, 12)}`;
   }
   return safe;
 }
@@ -275,8 +276,9 @@ export function writeMemory(input: WriteMemoryInput): CommitResult {
   const repo = resolveRepo(input.repo);
   const ref = input.ref || DEFAULT_REF;
   const now = new Date().toISOString();
-  const id = input.id || stableId(input.content);
-  const type = input.type || "semantic";
+  // Store the sanitized segments in the record so record.id, list output and the path agree.
+  const id = safeSegment(input.id || stableId(input.content));
+  const type = safeSegment(input.type || "semantic");
   const basePath = memoryBasePath(type, id);
   const recordPath = `${basePath}/memory.json`;
   const existing = objectExists(repo, `${ref}:${recordPath}`)
@@ -325,7 +327,7 @@ export function deleteMemory(repoInput: string, id: string, options: { ref?: str
 
   return withTemporaryIndex(repo, ref, (env) => {
     writeIndexBlob(repo, env, memory.path, `${JSON.stringify(record, null, 2)}\n`);
-    const commit = commitIndex(repo, ref, env, `Memory: delete ${memory.record.type}/${id}`);
+    const commit = commitIndex(repo, ref, env, `Memory: delete ${memory.record.type}/${memory.record.id}`);
     return { commit, ref, path: memory.path, record };
   });
 }
@@ -342,7 +344,7 @@ export function purgeMemory(repoInput: string, id: string, options: { ref?: stri
     removeIndexPath(repo, env, `${basePath}/memory.json`);
     removeIndexPath(repo, env, `${basePath}/source.md`);
     removeIndexPath(repo, env, `${basePath}/events.jsonl`);
-    return commitIndex(repo, ref, env, `Memory: purge ${memory.record.type}/${id}`);
+    return commitIndex(repo, ref, env, `Memory: purge ${memory.record.type}/${memory.record.id}`);
   });
 }
 
@@ -411,8 +413,10 @@ export function findMemory(
     if (!memory || (!options.includeDeleted && memory.record.deleted_at)) return undefined;
     return memory;
   }
+  // Compare sanitized forms: records written before 0.1.3 hold the raw id.
+  const wanted = safeSegment(id);
   return listMemories({ repo, ref, includeDeleted: options.includeDeleted }).find(
-    (memory) => memory.record.id === id,
+    (memory) => safeSegment(memory.record.id) === wanted,
   );
 }
 

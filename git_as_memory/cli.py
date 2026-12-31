@@ -9,7 +9,6 @@ import re
 import subprocess
 import sys
 import tempfile
-import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -86,7 +85,8 @@ def safe_segment(value: str) -> str:
     safe = "-".join(parts)
     safe = re.sub(r"[^a-zA-Z0-9._-]", "-", safe)
     safe = re.sub(r"-+", "-", safe).strip("-.")
-    return safe or str(uuid.uuid4())
+    # Deterministic, so writing the same unrepresentable id twice updates one memory.
+    return safe or "id-" + hashlib.sha256(value.encode("utf-8")).hexdigest()[:12]
 
 
 def memory_base_path(memory_type: str, memory_id: str) -> str:
@@ -210,8 +210,10 @@ def find_memory(repo_input: str, memory_id: str, *, ref: str = DEFAULT_REF, memo
             if memory and (include_deleted or not memory["record"].get("deleted_at")):
                 return memory
         return None
+    # Compare sanitized forms: records written before 0.1.3 hold the raw id.
+    wanted = safe_segment(memory_id)
     for memory in list_memories(repo, ref, include_deleted):
-        if memory["record"]["id"] == memory_id:
+        if safe_segment(memory["record"]["id"]) == wanted:
             return memory
     return None
 
@@ -232,7 +234,9 @@ def write_memory(
 ) -> dict[str, Any]:
     repo = resolve_repo(repo_input)
     now = utc_now()
-    memory_id = memory_id or stable_id(content)
+    # Store the sanitized segments in the record so record.id, list output and the path agree.
+    memory_type = safe_segment(memory_type)
+    memory_id = safe_segment(memory_id or stable_id(content))
     base = memory_base_path(memory_type, memory_id)
     record_path = f"{base}/memory.json"
     existing = None
@@ -274,7 +278,7 @@ def delete_memory(repo_input: str, memory_id: str, *, ref: str = DEFAULT_REF, me
 
     def write(env: dict[str, str]) -> dict[str, Any]:
         write_index_blob(repo, env, memory["path"], json.dumps(record, indent=2) + "\n")
-        commit = commit_index(repo, ref, env, f"Memory: delete {record['type']}/{memory_id}")
+        commit = commit_index(repo, ref, env, f"Memory: delete {record['type']}/{record['id']}")
         return {"commit": commit, "ref": ref, "path": memory["path"], "record": record}
 
     return with_temporary_index(repo, ref, write)
@@ -291,7 +295,7 @@ def purge_memory(repo_input: str, memory_id: str, *, ref: str = DEFAULT_REF, mem
         remove_index_path(repo, env, f"{base}/memory.json")
         remove_index_path(repo, env, f"{base}/source.md")
         remove_index_path(repo, env, f"{base}/events.jsonl")
-        return commit_index(repo, ref, env, f"Memory: purge {memory['record']['type']}/{memory_id}")
+        return commit_index(repo, ref, env, f"Memory: purge {memory['record']['type']}/{memory['record']['id']}")
 
     return with_temporary_index(repo, ref, purge)
 
