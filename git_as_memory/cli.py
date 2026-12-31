@@ -27,22 +27,24 @@ def git(repo: str, args: list[str], *, input_text: str | None = None, env: dict[
     full_env = os.environ.copy()
     if env:
         full_env.update(env)
+    # Bytes, not text=True: text mode uses the locale codec (cp1252/cp936 on Windows)
+    # and rewrites \n as \r\n, corrupting blobs. Git objects are UTF-8, as in the Node CLI.
     try:
         result = subprocess.run(
             ["git", *args],
             cwd=repo,
-            input=input_text,
-            text=True,
+            input=input_text.encode("utf-8") if input_text is not None else None,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             env=full_env,
             check=True,
         )
-        return result.stdout.rstrip("\n")
+        return result.stdout.decode("utf-8").rstrip("\n")
     except subprocess.CalledProcessError as error:
         if allow_failure:
             return ""
-        raise RuntimeError((error.stderr or error.stdout or str(error)).strip()) from error
+        detail = (error.stderr or error.stdout or b"").decode("utf-8", errors="replace").strip()
+        raise RuntimeError(detail or str(error)) from error
 
 
 def resolve_repo(repo: str) -> str:
@@ -432,20 +434,28 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def use_utf8_stdio() -> None:
+    # Match the Node CLI: emit UTF-8 regardless of the console/locale code page.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
+
+
 def main(argv: list[str] | None = None) -> int:
+    use_utf8_stdio()
     args = build_parser().parse_args(argv)
     try:
         if args.command == "init":
             commit = init_store(args.repo, args.ref)
             print_json({"ok": True, "ref": args.ref, "commit": commit})
         elif args.command == "write":
-            content = sys.stdin.read() if args.stdin else " ".join(args.content)
+            content = sys.stdin.buffer.read().decode("utf-8") if args.stdin else " ".join(args.content)
             if not content.strip():
                 raise RuntimeError("Missing memory content. Pass text or use --stdin.")
             source = args.source
             if args.source_file:
-                source = Path(args.source_file).read_text()
-            events = Path(args.events_file).read_text() if args.events_file else None
+                source = Path(args.source_file).read_text(encoding="utf-8")
+            events = Path(args.events_file).read_text(encoding="utf-8") if args.events_file else None
             metadata = json.loads(args.metadata) if args.metadata else None
             result = write_memory(
                 args.repo,
