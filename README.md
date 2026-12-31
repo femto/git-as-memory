@@ -39,7 +39,7 @@ One-line install that puts `gam` and `git-as-memory` on your `PATH`:
 curl -fsSL https://raw.githubusercontent.com/femto/git-as-memory/main/install.sh | bash
 ```
 
-The script uses the first installer it finds: `uv tool`, then `pipx`, then a private Python venv (linked into `~/.local/bin`), then `npm -g`. If the install directory is not on `PATH`, it appends one `export PATH=...` line to your shell rc file (`.zshrc`, `.bashrc`/`.bash_profile`, fish `config.fish`, or `.profile`). Re-run it to upgrade.
+The script uses the first installer it finds: `uv tool`, then `pipx`, then a private Python venv (linked into `~/.local/bin`), then `npm -g` (skipped when the npm global prefix needs sudo). If the install directory is not on `PATH`, it appends one `export PATH=...` line to your shell rc file (`.zshrc`, `.bashrc`/`.bash_profile`, fish `config.fish`, or `.profile`). Re-run it to upgrade.
 
 | Variable | Effect |
 | --- | --- |

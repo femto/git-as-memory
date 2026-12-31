@@ -3,7 +3,8 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/femto/git-as-memory/main/install.sh | bash
 #
-# Picks the first available installer: uv, pipx, a private Python venv, then npm.
+# Picks the first available installer: uv, pipx, a private Python venv, then npm
+# (only when its global prefix is writable without sudo).
 # Re-running upgrades in place.
 #
 # Environment overrides:
@@ -44,10 +45,27 @@ install_venv() {
   done
 }
 
+npm_prefix() {
+  # `npm prefix -g` redacts UUID-like path segments as ***; the env var npm exports is unredacted.
+  npm exec --yes=false -c 'printf %s "$npm_config_prefix"' 2>/dev/null
+}
+
+npm_ok() {
+  local prefix
+  have npm || return 1
+  prefix="$(npm_prefix)" || return 1
+  [ -n "$prefix" ] || return 1
+  # A system-owned prefix (e.g. distro node under /usr) would need sudo; skip it.
+  if [ -d "$prefix/lib/node_modules" ]; then
+    [ -w "$prefix/lib/node_modules" ]
+  else
+    [ -w "$prefix" ]
+  fi
+}
+
 install_npm() {
   npm install -g "$PKG"
-  # `npm prefix -g` redacts UUID-like path segments as ***; the env var npm exports is unredacted.
-  BIN_DIR="$(npm exec --yes=false -c 'printf %s "$npm_config_prefix"')/bin"
+  BIN_DIR="$(npm_prefix)/bin"
 }
 
 pick_installer() {
@@ -59,10 +77,10 @@ pick_installer() {
     echo pipx
   elif python_ok; then
     echo venv
-  elif have npm; then
+  elif npm_ok; then
     echo npm
   else
-    die "need one of: uv, pipx, python3 (>= 3.9), or npm"
+    die "need one of: uv, pipx, python3 (>= 3.9), or npm (with a user-writable global prefix)"
   fi
 }
 
