@@ -1,0 +1,142 @@
+# Empirical check of how `gam` behaves from Windows PowerShell 5.1, PowerShell 7 and cmd.
+# Every probe prints a `RESULT <label>: ...` line and never fails the job, so one run
+# reports all of them. Read with: gh run view <id> --log | grep RESULT
+name: windows-shell-check
+
+on:
+  push:
+    branches: [ci/windows-shell-check]
+  workflow_dispatch:
+
+jobs:
+  npm:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: ci/winshell
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install from npm and prepare repo
+        shell: pwsh
+        run: |
+          git config --global user.name ci
+          git config --global user.email ci@example.invalid
+          npm install -g git-as-memory
+          python setup.py
+          gam.cmd init --repo "$env:RUNNER_TEMP\mem" | Out-Null
+          Get-ChildItem (Split-Path (Get-Command gam.cmd).Source) -Filter 'gam*' | ForEach-Object Name
+
+      - name: Execution policy (Windows PowerShell 5.1)
+        shell: powershell
+        run: &policy |
+          $ErrorActionPreference = 'Stop'
+          Write-Host "PSVersion $($PSVersionTable.PSVersion)"
+          Get-ExecutionPolicy -List | Out-String | Write-Host
+          Write-Host "gam resolves to: $((Get-Command gam).Source)"
+          try { gam --help | Out-Null; "RESULT [$($PSVersionTable.PSVersion.Major)] runner-default-policy gam: RAN" }
+          catch { "RESULT [$($PSVersionTable.PSVersion.Major)] runner-default-policy gam: BLOCKED $($_.Exception.Message)" }
+          Set-ExecutionPolicy Restricted -Scope Process -Force
+          Write-Host "effective policy now: $(Get-ExecutionPolicy)"
+          try { gam --help | Out-Null; "RESULT [$($PSVersionTable.PSVersion.Major)] Restricted gam: RAN" }
+          catch { "RESULT [$($PSVersionTable.PSVersion.Major)] Restricted gam: BLOCKED $($_.Exception.Message)" }
+          try { gam.cmd --help | Out-Null; "RESULT [$($PSVersionTable.PSVersion.Major)] Restricted gam.cmd: RAN exit=$LASTEXITCODE" }
+          catch { "RESULT [$($PSVersionTable.PSVersion.Major)] Restricted gam.cmd: FAIL $($_.Exception.Message)" }
+
+      - name: Execution policy (PowerShell 7)
+        shell: pwsh
+        run: *policy
+
+      - name: Encoding (Windows PowerShell 5.1)
+        shell: powershell
+        run: &encoding |
+          $ErrorActionPreference = 'Continue'
+          $v = "ps$($PSVersionTable.PSVersion.Major)"
+          $R = "$env:RUNNER_TEMP\mem"; $F = "$env:RUNNER_TEMP\zh.md"
+          Write-Host "$v OutputEncoding=$($OutputEncoding.WebName) Console.OutputEncoding=$([Console]::OutputEncoding.WebName)"
+
+          Get-Content $F | gam.cmd write --stdin --repo $R --type semantic --id "$v-getcontent" --source s | Out-Null
+          python check.py "npm $v Get-Content | gam --stdin" $R "semantic/$v-getcontent"
+
+          Get-Content -Raw -Encoding UTF8 $F | gam.cmd write --stdin --repo $R --type semantic --id "$v-getcontent-utf8" --source s | Out-Null
+          python check.py "npm $v Get-Content -Raw -Encoding UTF8 | gam --stdin" $R "semantic/$v-getcontent-utf8"
+
+          cmd /c "gam write --stdin --repo `"$R`" --type semantic --id $v-cmdc --source s < `"$F`"" | Out-Null
+          python check.py "npm $v cmd /c 'gam ... < file'" $R "semantic/$v-cmdc"
+
+          $t = [IO.File]::ReadAllText("$env:RUNNER_TEMP\zh-arg.txt", [Text.Encoding]::UTF8)
+          gam.cmd write $t --repo $R --type semantic --id "$v-arg" --source s | Out-Null
+          python check.py "npm $v gam.cmd write <zh arg>" $R "semantic/$v-arg"
+
+          $out = (gam.cmd read "semantic/$v-cmdc" --repo $R) -join "`n"
+          $ok = $out.Contains($t)
+          "RESULT npm $v captured 'gam read' output decodes zh: $(if ($ok) {'PASS'} else {'FAIL'})"
+
+      - name: Encoding (PowerShell 7)
+        shell: pwsh
+        run: *encoding
+
+      - name: cmd.exe
+        shell: cmd
+        run: |
+          set R=%RUNNER_TEMP%\mem
+          call gam write --stdin --repo "%R%" --type semantic --id cmd-redirect --source s < "%RUNNER_TEMP%\zh.md" >nul
+          python check.py "npm cmd gam --stdin < file" "%R%" semantic/cmd-redirect
+          chcp 65001 >nul
+          set /p T=<"%RUNNER_TEMP%\zh-arg.txt"
+          call gam write "%T%" --repo "%R%" --type semantic --id cmd-arg-65001 --source s >nul
+          python check.py "npm cmd (chcp 65001) gam write <zh arg>" "%R%" semantic/cmd-arg-65001
+
+  pip:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: ci/winshell
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ["0.1.1", "0.1.2"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install from PyPI and prepare repo
+        shell: pwsh
+        run: |
+          git config --global user.name ci
+          git config --global user.email ci@example.invalid
+          python -m venv "$env:RUNNER_TEMP\venv"
+          & "$env:RUNNER_TEMP\venv\Scripts\python.exe" -m pip install -q "git-as-memory==${{ matrix.version }}"
+          python setup.py
+          & "$env:RUNNER_TEMP\venv\Scripts\gam.exe" init --repo "$env:RUNNER_TEMP\mem" | Out-Null
+          Write-Host "locale encoding: $(python -c 'import locale; print(locale.getpreferredencoding(False))')"
+
+      - name: Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $V = "${{ matrix.version }}"; $R = "$env:RUNNER_TEMP\mem"; $F = "$env:RUNNER_TEMP\zh.md"
+          $gam = "$env:RUNNER_TEMP\venv\Scripts\gam.exe"
+          Set-ExecutionPolicy Restricted -Scope Process -Force
+          try { & $gam --help | Out-Null; "RESULT pip $V ps5 Restricted gam.exe: RAN" }
+          catch { "RESULT pip $V ps5 Restricted gam.exe: BLOCKED $($_.Exception.Message)" }
+
+          $t = [IO.File]::ReadAllText("$env:RUNNER_TEMP\zh-arg.txt", [Text.Encoding]::UTF8)
+          & $gam write $t --repo $R --type semantic --id ps5-arg --source s 2>&1 | Out-Null
+          python check.py "pip $V ps5 gam write <zh arg>" $R semantic/ps5-arg
+
+          cmd /c "`"$gam`" write --stdin --repo `"$R`" --type semantic --id ps5-cmdc --source s < `"$F`"" 2>&1 | Out-Null
+          python check.py "pip $V ps5 cmd /c 'gam ... < file'" $R semantic/ps5-cmdc
+
+          $out = (& $gam read semantic/ps5-cmdc --repo $R 2>&1) -join "`n"
+          "RESULT pip $V ps5 'gam read' exit=$LASTEXITCODE decodes zh: $(if ($out.Contains($t)) {'PASS'} else {'FAIL'})"
+
+      - name: cmd.exe
+        shell: cmd
+        run: |
+          set R=%RUNNER_TEMP%\mem
+          "%RUNNER_TEMP%\venv\Scripts\gam.exe" write --stdin --repo "%R%" --type semantic --id cmd-redirect --source s < "%RUNNER_TEMP%\zh.md" >nul 2>&1
+          python check.py "pip ${{ matrix.version }} cmd gam --stdin < file" "%R%" semantic/cmd-redirect
