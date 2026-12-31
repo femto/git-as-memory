@@ -43,7 +43,9 @@ jobs:
             "$env:RUNNER_TEMP\venv\Scripts" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
           }
           python setup.py
-          cmd /c "gam init --repo `"$env:RUNNER_TEMP\mem`"" | Out-Null
+          # GITHUB_PATH only applies from the next step, so resolve gam explicitly here.
+          $gam = if ('${{ matrix.install }}' -eq 'npm') { 'gam.cmd' } else { "$env:RUNNER_TEMP\venv\Scripts\gam.exe" }
+          & $gam init --repo "$env:RUNNER_TEMP\mem" | Out-Null
 
       - name: Documented cmd.exe command
         shell: cmd
@@ -70,7 +72,8 @@ jobs:
           # Claim under test: a multi-line argument does not survive the npm gam.cmd shim.
           $note = [IO.File]::ReadAllText("$env:RUNNER_TEMP\memory-note.md", [Text.Encoding]::UTF8)
           $shim = if ('${{ matrix.install }}' -eq 'npm') { 'gam.cmd' } else { 'gam' }
-          & $shim write $note --repo "$env:RUNNER_TEMP\mem" --type semantic --id "multiarg-$v" --source "Summarized from the current implementation session." 2>&1 | Out-Null
+          $out = & $shim write $note --repo "$env:RUNNER_TEMP\mem" --type semantic --id "multiarg-$v" --source "Summarized from the current implementation session." 2>&1
+          "RESULT ${{ matrix.install }} $v multi-line ARGUMENT via $shim exit=$LASTEXITCODE output: $(($out | Out-String).Trim() -replace '\s+', ' ')"
           python $checker "${{ matrix.install }} $v multi-line ARGUMENT via $shim" "$env:RUNNER_TEMP\mem" "semantic/multiarg-$v" multi
           Pop-Location
 
